@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'screens/home_screen.dart';
+import 'screens/auth/auth_gate.dart';
 import 'services/hospital_repository.dart';
 
 class RsAmanDamaiApp extends StatelessWidget {
@@ -88,7 +88,7 @@ class RsAmanDamaiApp extends StatelessWidget {
           ),
         ),
       ),
-      home: HomeScreen(repository: repository),
+            home: AuthGate(repository: repository),
     );
   }
 }

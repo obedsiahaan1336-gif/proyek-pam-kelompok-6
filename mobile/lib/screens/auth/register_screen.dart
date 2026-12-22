@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
 
-import '../../models/user.dart';
 import '../../services/api_client.dart';
+import '../../services/auth_service.dart';
+import 'auth_gate.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -11,7 +12,6 @@ class RegisterScreen extends StatefulWidget {
 }
 
 class _RegisterScreenState extends State<RegisterScreen> {
-  final ApiClient _apiClient = ApiClient();
   final _formKey = GlobalKey<FormState>();
 
   final _nameController = TextEditingController();

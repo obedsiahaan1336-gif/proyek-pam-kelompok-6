@@ -13,11 +13,10 @@ class DoctorPatientController extends ApiController
     {
         $user = $request->user();
 
-        // Cari data dokter milik user ini
-        $doctor = Doctor::where('user_id', $user ? $user->id : 2)->first();
-        if (!$doctor) {
-            // Fallback ke dokter pertama jika dev auth
-            $doctor = Doctor::first();
+                // Dokter hanya boleh melihat pasien miliknya sendiri.
+        $doctor = Doctor::where('user_id', $user->id)->first();
+        if (! $doctor) {
+            return $this->fail('Profil dokter untuk akun ini belum dibuat oleh admin.', 404);
         }
 
         $date = $request->query('date', now()->format('Y-m-d'));
@@ -42,11 +41,12 @@ class DoctorPatientController extends ApiController
             'status' => 'required|in:terkonfirmasi,diperiksa,selesai',
         ]);
 
+               $doctor = Doctor::where('user_id', $request->user()->id)->first();
         $booking = Booking::find($id);
-        if (!$booking) {
+        if (!$booking || !$doctor || $booking->doctor_id !== $doctor->id) {
             return $this->fail('Booking tidak ditemukan', 404);
         }
-
+        
         $booking->update([
             'status' => $validated['status'],
         ]);

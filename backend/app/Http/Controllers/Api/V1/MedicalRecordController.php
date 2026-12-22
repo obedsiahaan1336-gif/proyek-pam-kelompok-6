@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\V1;
 
 use App\Models\Booking;
+use App\Models\Doctor;
 use App\Models\MedicalRecord;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -20,10 +21,13 @@ class MedicalRecordController extends ApiController
             'complete_examination' => 'sometimes|boolean',
         ]);
 
-        return DB::transaction(function () use ($validated, $bookingId) {
+        $doctor = Doctor::where('user_id', $request->user()->id)->first();
+
+        return DB::transaction(function () use ($validated, $bookingId, $doctor) {
             $booking = Booking::lockForUpdate()->find($bookingId);
 
-            if (!$booking) {
+            // Dokter hanya boleh mencatat hasil pemeriksaan pasien miliknya.
+            if (!$booking || !$doctor || $booking->doctor_id !== $doctor->id) {
                 return $this->fail('Booking tidak ditemukan', 404);
             }
 
@@ -51,9 +55,12 @@ class MedicalRecordController extends ApiController
         });
     }
 
-    public function show(int $bookingId): JsonResponse
+    public function show(Request $request, int $bookingId): JsonResponse
     {
-        $record = MedicalRecord::where('booking_id', $bookingId)->first();
+        $doctor = Doctor::where('user_id', $request->user()->id)->first();
+        $record = MedicalRecord::where('booking_id', $bookingId)
+            ->where('doctor_id', $doctor?->id)
+            ->first();
         if (!$record) {
             return $this->fail('Rekam medis belum ada', 404);
         }

@@ -13,8 +13,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        // Dev auth sementara (bukan Firebase); lihat app/Http/Middleware/DevAuth.php.
-        $middleware->alias(['dev.auth' => \App\Http\Middleware\DevAuth::class]);
+                // F01: verifikasi Firebase ID Token + pembatasan role.
+        $middleware->alias([
+            'firebase.auth' => \App\Http\Middleware\FirebaseAuth::class,
+            'role' => \App\Http\Middleware\EnsureRole::class,
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

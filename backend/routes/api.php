@@ -35,55 +35,62 @@ Route::prefix('v1')->group(function () {
     Route::get('/doctors/{id}', [DoctorController::class, 'show'])->whereNumber('id');
     Route::get('/doctors/{id}/schedules', [DoctorController::class, 'schedules'])->whereNumber('id');
     Route::get('/doctors/{id}/reviews', [ReviewController::class, 'doctorReviews'])->whereNumber('id');
-    Route::post('/auth/register', [AuthController::class, 'register']);
-    Route::post('/auth/login', [AuthController::class, 'login']);
-    Route::post('/auth/google-login', [AuthController::class, 'googleLogin']);
 
-    // Authenticated Endpoints (Dev Auth / Firebase Auth)
-    Route::middleware('dev.auth')->group(function () {
-        // Auth & Profile
+    // F01: tukar Firebase ID Token (email/password atau Google) dengan data user + role.
+    // Token diverifikasi di AuthController; akun pasien dibuat otomatis saat pertama kali.
+    Route::post('/auth/firebase', [AuthController::class, 'firebase']);
+
+    // Semua endpoint di bawah wajib "Authorization: Bearer <Firebase ID Token>".
+    Route::middleware('firebase.auth')->group(function () {
+        // Semua role yang sudah masuk
         Route::get('/auth/me', [AuthController::class, 'me']);
         Route::get('/profile', [ProfileController::class, 'show']);
-        Route::put('/profile', [ProfileController::class, 'update']);
-
-        // Bookings & Actions
-        Route::post('/bookings', [BookingController::class, 'store']);
-        Route::get('/bookings', [BookingController::class, 'index']);
         Route::get('/bookings/{id}', [BookingController::class, 'show'])->whereNumber('id');
-        Route::post('/bookings/{id}/payments', [PaymentController::class, 'store']);
         Route::get('/bookings/{id}/payments', [PaymentController::class, 'show']);
+        // Kepemilikan booking (atau admin) diperiksa di controller.
         Route::post('/bookings/{id}/cancel', [BookingActionController::class, 'cancel']);
-        Route::post('/bookings/{id}/reschedule', [BookingActionController::class, 'reschedule']);
 
-        // Riwayat & Ulasan
-        Route::get('/history', [HistoryController::class, 'index']);
-        Route::get('/history/{id}', [HistoryController::class, 'show'])->whereNumber('id');
-        Route::post('/bookings/{id}/review', [ReviewController::class, 'store']);
+        // Pasien
+        Route::middleware('role:pasien')->group(function () {
+            Route::put('/profile', [ProfileController::class, 'update']);
+            Route::post('/bookings', [BookingController::class, 'store']);
+            Route::get('/bookings', [BookingController::class, 'index']);
+            Route::post('/bookings/{id}/payments', [PaymentController::class, 'store']);
+            Route::post('/bookings/{id}/reschedule', [BookingActionController::class, 'reschedule']);
+            Route::get('/history', [HistoryController::class, 'index']);
+            Route::get('/history/{id}', [HistoryController::class, 'show'])->whereNumber('id');
+            Route::post('/bookings/{id}/review', [ReviewController::class, 'store']);
+        });
 
-        // Dokter Endpoints
-        Route::get('/doctor/bookings', [DoctorPatientController::class, 'index']);
-        Route::patch('/doctor/bookings/{id}/status', [DoctorPatientController::class, 'updateStatus']);
-        Route::put('/doctor/bookings/{id}/medical-record', [MedicalRecordController::class, 'updateOrCreate']);
-        Route::get('/doctor/bookings/{id}/medical-record', [MedicalRecordController::class, 'show']);
+        // Dokter
+        Route::middleware('role:dokter')->prefix('doctor')->group(function () {
+            Route::get('/bookings', [DoctorPatientController::class, 'index']);
+            Route::patch('/bookings/{id}/status', [DoctorPatientController::class, 'updateStatus']);
+            Route::put('/bookings/{id}/medical-record', [MedicalRecordController::class, 'updateOrCreate']);
+            Route::get('/bookings/{id}/medical-record', [MedicalRecordController::class, 'show']);
+        });
 
-        // Admin Management Endpoints
-        Route::get('/admin/summary', [AdminPaymentController::class, 'summary']);
-        Route::get('/admin/specializations', [AdminSpecializationController::class, 'index']);
-        Route::post('/admin/specializations', [AdminSpecializationController::class, 'store']);
-        Route::put('/admin/specializations/{id}', [AdminSpecializationController::class, 'update']);
-        Route::delete('/admin/specializations/{id}', [AdminSpecializationController::class, 'destroy']);
+        // Admin
+        Route::middleware('role:admin')->prefix('admin')->group(function () {
+            Route::get('/summary', [AdminPaymentController::class, 'summary']);
 
-        Route::get('/admin/doctors', [AdminDoctorController::class, 'index']);
-        Route::post('/admin/doctors', [AdminDoctorController::class, 'store']);
-        Route::put('/admin/doctors/{id}', [AdminDoctorController::class, 'update']);
-        Route::delete('/admin/doctors/{id}', [AdminDoctorController::class, 'destroy']);
+            Route::get('/specializations', [AdminSpecializationController::class, 'index']);
+            Route::post('/specializations', [AdminSpecializationController::class, 'store']);
+            Route::put('/specializations/{id}', [AdminSpecializationController::class, 'update']);
+            Route::delete('/specializations/{id}', [AdminSpecializationController::class, 'destroy']);
 
-        Route::post('/admin/doctors/{doctorId}/schedules', [AdminScheduleController::class, 'store']);
-        Route::put('/admin/schedules/{id}', [AdminScheduleController::class, 'update']);
-        Route::delete('/admin/schedules/{id}', [AdminScheduleController::class, 'destroy']);
+            Route::get('/doctors', [AdminDoctorController::class, 'index']);
+            Route::post('/doctors', [AdminDoctorController::class, 'store']);
+            Route::put('/doctors/{id}', [AdminDoctorController::class, 'update']);
+            Route::delete('/doctors/{id}', [AdminDoctorController::class, 'destroy']);
 
-        Route::get('/admin/payments', [AdminPaymentController::class, 'index']);
-        Route::post('/admin/payments/{id}/approve', [AdminPaymentController::class, 'approve']);
-        Route::post('/admin/payments/{id}/reject', [AdminPaymentController::class, 'reject']);
+            Route::post('/doctors/{doctorId}/schedules', [AdminScheduleController::class, 'store']);
+            Route::put('/schedules/{id}', [AdminScheduleController::class, 'update']);
+            Route::delete('/schedules/{id}', [AdminScheduleController::class, 'destroy']);
+
+            Route::get('/payments', [AdminPaymentController::class, 'index']);
+            Route::post('/payments/{id}/approve', [AdminPaymentController::class, 'approve']);
+            Route::post('/payments/{id}/reject', [AdminPaymentController::class, 'reject']);
+        });
     });
 });

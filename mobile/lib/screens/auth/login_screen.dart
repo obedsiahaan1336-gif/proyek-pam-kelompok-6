@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../services/api_client.dart';
-import '../admin/admin_dashboard_screen.dart';
-import '../doctor/doctor_home_screen.dart';
-import '../home_screen.dart';
+import '../../services/auth_service.dart';
+import 'auth_gate.dart';
 import 'register_screen.dart';
 
 class LoginScreen extends StatefulWidget {
@@ -15,21 +13,12 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final ApiClient _apiClient = ApiClient();
   final _formKey = GlobalKey<FormState>();
-
-  final _emailController = TextEditingController(text: 'pasien1@dummy.example.com');
+  final _emailController = TextEditingController();
   final _passwordController = TextEditingController();
 
   bool _isLoading = false;
   String? _errorMessage;
-
-  final Map<String, String> _demoEmails = {
-    'pasien1@dummy.example.com': 'Pasien Dummy Satu (Pasien)',
-    'pasien2@dummy.example.com': 'Pasien Dummy Dua (Pasien)',
-    'andini@dummy.example.com': 'dr. Andini Dummy (Dokter)',
-    'admin@dummy.example.com': 'Admin Dummy (Admin)',
-  };
 
   @override
   void dispose() {
@@ -38,119 +27,45 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _handleLogin() async {
-    if (!_formKey.currentState!.validate()) return;
+  void _goHome(AuthSession session) {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute(builder: (_) => homeForRole(session.role)),
+      (route) => false,
+    );
+  }
 
+  Future<void> _run(Future<AuthSession?> Function() action) async {
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
-
     try {
-      final inputEmail = _emailController.text.trim().toLowerCase();
-
-      final loginRes = await _apiClient.post('/auth/login', {
-        'email': inputEmail,
-      });
-
+      final session = await action();
       if (!mounted) return;
-
-      final serverRole = loginRes['role'] ?? 'pasien';
-      final userId = loginRes['id'].toString();
-
-      ApiClient.currentUserId = userId;
-      ApiClient.currentUserRole = serverRole;
-      ApiClient.currentUserEmail = inputEmail;
-
-      if (serverRole == 'admin') {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-              builder: (context) => const AdminDashboardScreen()),
-        );
-      } else if (serverRole == 'dokter') {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (context) => const DoctorHomeScreen()),
-        );
-      } else {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (context) => HomeScreen()),
-        );
-      }
-    } catch (e) {
-      setState(() {
-        _errorMessage = e.toString();
-        _isLoading = false;
-      });
-    }
-  }
-
-  Future<void> _handleGoogleLogin() async {
-    setState(() => _isLoading = true);
-
-    try {
-      final GoogleSignIn googleSignIn = GoogleSignIn(
-        scopes: ['email', 'profile'],
-      );
-
-      final GoogleSignInAccount? googleUser = await googleSignIn.signIn();
-
-      if (googleUser == null) {
-        setState(() => _isLoading = false);
+      if (session == null) {
+        setState(() => _isLoading = false); // pengguna batal memilih akun
         return;
       }
-
-      final String email = googleUser.email;
-      final String name = googleUser.displayName ?? email.split('@').first;
-      final String googleId = googleUser.id;
-
-      final res = await _apiClient.post('/auth/google-login', {
-        'email': email,
-        'name': name,
-        'google_id': googleId,
-      });
-
-      if (!mounted) return;
-
-      final userId = res['id'].toString();
-      final role = res['role'] ?? 'pasien';
-
-      ApiClient.currentUserId = userId;
-      ApiClient.currentUserRole = role;
-      ApiClient.currentUserEmail = email;
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Autentikasi Google Berhasil! Masuk sebagai $email'),
-          backgroundColor: Colors.green,
-        ),
-      );
-
-      if (role == 'admin') {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(
-              builder: (context) => const AdminDashboardScreen()),
-        );
-      } else if (role == 'dokter') {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (context) => const DoctorHomeScreen()),
-        );
-      } else {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute(builder: (context) => HomeScreen()),
-        );
-      }
+      _goHome(session);
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _errorMessage = e.message);
     } catch (e) {
-      setState(() => _isLoading = false);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Login Google via SDK: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        setState(() => _errorMessage = 'Gagal masuk. Periksa koneksi lalu coba lagi.');
       }
+    } finally {
+      if (mounted && _errorMessage != null) setState(() => _isLoading = false);
     }
   }
+
+  Future<void> _handleLogin() async {
+    if (!_formKey.currentState!.validate()) return;
+    await _run(() => AuthService.instance
+        .signInWithEmail(_emailController.text, _passwordController.text));
+  }
+
+  Future<void> _handleGoogleLogin() =>
+      _run(() => AuthService.instance.signInWithGoogle());
 
   @override
   Widget build(BuildContext context) {
@@ -190,7 +105,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      'Silakan masuk dengan alamat email terdaftar',
+                      'Masuk dengan email dan kata sandi, atau akun Google',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Colors.grey.shade600, fontSize: 13),
                     ),
@@ -205,12 +120,14 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                         child: Row(
                           children: [
-                            const Icon(Icons.error_outline, color: Colors.red, size: 20),
+                            const Icon(Icons.error_outline,
+                                color: Colors.red, size: 20),
                             const SizedBox(width: 8),
                             Expanded(
                               child: Text(
                                 _errorMessage!,
-                                style: const TextStyle(color: Colors.red, fontSize: 13),
+                                style: const TextStyle(
+                                    color: Colors.red, fontSize: 13),
                               ),
                             ),
                           ],
@@ -218,60 +135,12 @@ class _LoginScreenState extends State<LoginScreen> {
                       ),
                       const SizedBox(height: 16),
                     ],
-
-                    // Quick Demo Email Selector
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF0F4F2),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Pilih Contoh Email Terdaftar (Opsional):',
-                            style: TextStyle(
-                                fontWeight: FontWeight.bold, fontSize: 12),
-                          ),
-                          const SizedBox(height: 6),
-                          DropdownButtonFormField<String>(
-                            value: _emailController.text,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              contentPadding: EdgeInsets.symmetric(
-                                  horizontal: 10, vertical: 6),
-                              border: OutlineInputBorder(),
-                              fillColor: Colors.white,
-                              filled: true,
-                            ),
-                            items: _demoEmails.entries.map((e) {
-                              return DropdownMenuItem<String>(
-                                value: e.key,
-                                child: Text(
-                                  '${e.value} (${e.key})',
-                                  style: const TextStyle(fontSize: 12),
-                                ),
-                              );
-                            }).toList(),
-                            onChanged: (val) {
-                              if (val != null) {
-                                setState(() {
-                                  _emailController.text = val;
-                                });
-                              }
-                            },
-                          ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-
                     TextFormField(
                       controller: _emailController,
                       keyboardType: TextInputType.emailAddress,
+                      autofillHints: const [AutofillHints.email],
                       decoration: const InputDecoration(
-                        labelText: 'Alamat Email Terdaftar (Wajib)',
+                        labelText: 'Email',
                         prefixIcon: Icon(Icons.email_outlined),
                         border: OutlineInputBorder(),
                       ),
@@ -279,9 +148,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         if (v == null || v.trim().isEmpty) {
                           return 'Email wajib diisi';
                         }
-                        if (!v.contains('@')) {
-                          return 'Format email tidak valid';
-                        }
+                        if (!v.contains('@')) return 'Format email tidak valid';
                         return null;
                       },
                     ),
@@ -294,6 +161,9 @@ class _LoginScreenState extends State<LoginScreen> {
                         prefixIcon: Icon(Icons.lock_outline),
                         border: OutlineInputBorder(),
                       ),
+                      validator: (v) => v == null || v.isEmpty
+                          ? 'Kata sandi wajib diisi'
+                          : null,
                     ),
                     const SizedBox(height: 20),
                     ElevatedButton(
@@ -313,12 +183,15 @@ class _LoginScreenState extends State<LoginScreen> {
                               child: CircularProgressIndicator(
                                   color: Colors.white, strokeWidth: 2),
                             )
-                          : const Text('Masuk Ke Akun', style: TextStyle(fontSize: 15)),
+                          : const Text('Masuk Ke Akun',
+                              style: TextStyle(fontSize: 15)),
                     ),
                     const SizedBox(height: 12),
                     OutlinedButton.icon(
-                      icon: const Icon(Icons.g_mobiledata, color: Colors.red, size: 28),
-                      label: const Text('Masuk dengan Akun Google', style: TextStyle(color: Colors.black87)),
+                      icon: const Icon(Icons.g_mobiledata,
+                          color: Colors.red, size: 28),
+                      label: const Text('Masuk dengan Akun Google',
+                          style: TextStyle(color: Colors.black87)),
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 10),
                         shape: RoundedRectangleBorder(
@@ -329,12 +202,12 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 16),
                     TextButton(
-                      onPressed: () {
-                        Navigator.of(context).push(
-                          MaterialPageRoute(
-                              builder: (context) => const RegisterScreen()),
-                        );
-                      },
+                      onPressed: _isLoading
+                          ? null
+                          : () => Navigator.of(context).push(
+                                MaterialPageRoute(
+                                    builder: (_) => const RegisterScreen()),
+                              ),
                       child: const Text(
                         'Belum punya akun? Daftar Pasien Baru',
                         style: TextStyle(color: Color(0xFF005E53)),

@@ -19,29 +19,32 @@ class ApiClient {
   final String baseUrl;
   final http.Client _client;
 
-  static String currentUserId = AppConfig.devUserId;
+  /// Diisi AuthService setelah login; hanya untuk tampilan (bukan untuk autentikasi).
+  static String currentUserId = '';
   static String currentUserRole = 'pasien';
   static String? currentUserEmail;
+
+  /// Mengambil Firebase ID Token terbaru (otomatis diperbarui oleh Firebase SDK).
+  /// Di-set sekali di main.dart.
+  static Future<String?> Function()? tokenProvider;
 
   ApiClient({String? baseUrl, http.Client? client})
       : baseUrl = baseUrl ?? AppConfig.apiBaseUrl,
         _client = client ?? http.Client();
 
-  Map<String, String> get _headers {
-    final headers = <String, String>{
-      'Accept': 'application/json',
-      'Content-Type': 'application/json',
-      'X-Dev-User-Id': currentUserId,
-    };
-    if (currentUserEmail != null && currentUserEmail!.isNotEmpty) {
-      headers['X-Dev-User-Email'] = currentUserEmail!;
+  Future<Map<String, String>> _buildHeaders({bool json = true}) async {
+    final headers = <String, String>{'Accept': 'application/json'};
+    if (json) headers['Content-Type'] = 'application/json';
+    final token = await tokenProvider?.call();
+    if (token != null && token.isNotEmpty) {
+      headers['Authorization'] = 'Bearer $token';
     }
     return headers;
   }
 
   Future<dynamic> get(String path) async {
     final response = await _client
-        .get(Uri.parse('$baseUrl$path'), headers: _headers)
+        .get(Uri.parse('$baseUrl$path'), headers: await _buildHeaders())
         .timeout(const Duration(seconds: 10));
     return _decode(response);
   }
@@ -49,7 +52,7 @@ class ApiClient {
   Future<dynamic> post(String path, Map<String, dynamic> body) async {
     final response = await _client
         .post(Uri.parse('$baseUrl$path'),
-            headers: _headers, body: jsonEncode(body))
+            headers: await _buildHeaders(), body: jsonEncode(body))
         .timeout(const Duration(seconds: 10));
     return _decode(response);
   }
@@ -57,7 +60,7 @@ class ApiClient {
   Future<dynamic> put(String path, Map<String, dynamic> body) async {
     final response = await _client
         .put(Uri.parse('$baseUrl$path'),
-            headers: _headers, body: jsonEncode(body))
+            headers: await _buildHeaders(), body: jsonEncode(body))
         .timeout(const Duration(seconds: 10));
     return _decode(response);
   }
@@ -65,14 +68,14 @@ class ApiClient {
   Future<dynamic> patch(String path, Map<String, dynamic> body) async {
     final response = await _client
         .patch(Uri.parse('$baseUrl$path'),
-            headers: _headers, body: jsonEncode(body))
+            headers: await _buildHeaders(), body: jsonEncode(body))
         .timeout(const Duration(seconds: 10));
     return _decode(response);
   }
 
   Future<dynamic> delete(String path) async {
     final response = await _client
-        .delete(Uri.parse('$baseUrl$path'), headers: _headers)
+        .delete(Uri.parse('$baseUrl$path'), headers: await _buildHeaders())
         .timeout(const Duration(seconds: 10));
     return _decode(response);
   }
@@ -82,13 +85,7 @@ class ApiClient {
     final uri = Uri.parse('$baseUrl$path');
     final request = http.MultipartRequest('POST', uri);
 
-    final h = _headers;
-    request.headers.addAll({
-      'Accept': h['Accept']!,
-      'X-Dev-User-Id': h['X-Dev-User-Id']!,
-      if (h.containsKey('X-Dev-User-Email'))
-        'X-Dev-User-Email': h['X-Dev-User-Email']!,
-    });
+    request.headers.addAll(await _buildHeaders(json: false));
 
     request.fields.addAll(fields);
 
