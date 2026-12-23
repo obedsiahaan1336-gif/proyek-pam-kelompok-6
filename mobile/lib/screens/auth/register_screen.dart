@@ -1,8 +1,7 @@
+
 import 'package:flutter/material.dart';
 
-import '../../services/api_client.dart';
 import '../../services/auth_service.dart';
-import 'auth_gate.dart';
 
 class RegisterScreen extends StatefulWidget {
   const RegisterScreen({super.key});
@@ -40,29 +39,36 @@ class _RegisterScreenState extends State<RegisterScreen> {
     });
 
     try {
-      final res = await _apiClient.post('/auth/register', {
-        'name': _nameController.text.trim(),
-        'email': _emailController.text.trim(),
-        'phone': _phoneController.text.trim(),
-      });
-
-      final user = UserProfile.fromJson(res);
-      ApiClient.currentUserId = user.id.toString();
-      ApiClient.currentUserRole = 'pasien';
+      await AuthService.instance.registerWithEmail(
+        name: _nameController.text.trim(),
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+        phone: _phoneController.text.trim(),
+      );
 
       if (!mounted) return;
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-            content: Text('Registrasi berhasil! Silakan masuk dengan akun baru.')),
+          content: Text(
+            'Registrasi berhasil! Silakan masuk dengan akun baru.',
+          ),
+        ),
       );
 
       Navigator.of(context).pop();
     } catch (e) {
+      if (!mounted) return;
+
       setState(() {
         _errorMessage = e.toString();
-        _isLoading = false;
       });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
     }
   }
 
@@ -95,6 +101,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 style: TextStyle(color: Colors.grey.shade600),
               ),
               const SizedBox(height: 20),
+
               if (_errorMessage != null) ...[
                 Container(
                   padding: const EdgeInsets.all(10),
@@ -110,6 +117,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
                 const SizedBox(height: 16),
               ],
+
               TextFormField(
                 controller: _nameController,
                 decoration: const InputDecoration(
@@ -118,9 +126,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   border: OutlineInputBorder(),
                 ),
                 validator: (v) =>
-                    v == null || v.isEmpty ? 'Nama tidak boleh kosong' : null,
+                    v == null || v.isEmpty
+                        ? 'Nama tidak boleh kosong'
+                        : null,
               ),
               const SizedBox(height: 12),
+
               TextFormField(
                 controller: _emailController,
                 keyboardType: TextInputType.emailAddress,
@@ -130,9 +141,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   border: OutlineInputBorder(),
                 ),
                 validator: (v) =>
-                    v == null || !v.contains('@') ? 'Email tidak valid' : null,
+                    v == null || !v.contains('@')
+                        ? 'Email tidak valid'
+                        : null,
               ),
               const SizedBox(height: 12),
+
               TextFormField(
                 controller: _phoneController,
                 keyboardType: TextInputType.phone,
@@ -143,6 +157,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 ),
               ),
               const SizedBox(height: 12),
+
               TextFormField(
                 controller: _passwordController,
                 obscureText: true,
@@ -151,11 +166,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   prefixIcon: Icon(Icons.lock_outline),
                   border: OutlineInputBorder(),
                 ),
-                validator: (v) => v == null || v.length < 6
-                    ? 'Kata sandi minimal 6 karakter'
-                    : null,
+                validator: (v) =>
+                    v == null || v.length < 6
+                        ? 'Kata sandi minimal 6 karakter'
+                        : null,
               ),
               const SizedBox(height: 24),
+
               ElevatedButton(
                 onPressed: _isLoading ? null : _handleRegister,
                 style: ElevatedButton.styleFrom(
@@ -164,9 +181,13 @@ class _RegisterScreenState extends State<RegisterScreen> {
                   padding: const EdgeInsets.symmetric(vertical: 14),
                 ),
                 child: _isLoading
-                    ? const CircularProgressIndicator(color: Colors.white)
-                    : const Text('Daftar Sekarang',
-                        style: TextStyle(fontSize: 16)),
+                    ? const CircularProgressIndicator(
+                        color: Colors.white,
+                      )
+                    : const Text(
+                        'Daftar Sekarang',
+                        style: TextStyle(fontSize: 16),
+                      ),
               ),
             ],
           ),
